@@ -208,7 +208,11 @@ client can opt a specific entry out.
 ## Commit history
 
 The branch is rebased onto `main` with a clean, linear, Conventional Commit history and
-no merge commits. A screenshot is at `docs/git-log-screenshot.png`. The messages:
+no merge commits.
+
+![git log oneline screenshot](docs/git-log-screenshot.png)
+
+The messages:
 
 ```
 docs: add pr-response.md with code review responses
