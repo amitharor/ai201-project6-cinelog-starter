@@ -11,6 +11,7 @@ from models import User, Film, WatchlistEntry
 from services.watchlist_service import (
     add_to_watchlist,
     FilmNotFoundError,
+    AlreadyInWatchlistError,
 )
 
 
@@ -60,3 +61,62 @@ def test_add_to_watchlist_nonexistent_film_raises(app, sample_user):
 
         with pytest.raises(FilmNotFoundError):
             add_to_watchlist(user_id=sample_user, film_id=fake_film_id)
+
+
+# Basic add
+
+def test_add_to_watchlist_creates_entry(app, sample_user, sample_film):
+    """
+    Adding a valid film should create a WatchlistEntry in the database.
+    """
+    with app.app_context():
+        entry = add_to_watchlist(user_id=sample_user, film_id=sample_film)
+
+        assert entry is not None
+        assert entry.user_id == sample_user
+        assert entry.film_id == sample_film
+        assert entry.public is True
+
+        in_db = WatchlistEntry.query.filter_by(
+            user_id=sample_user, film_id=sample_film
+        ).first()
+        assert in_db is not None
+
+
+# Deduplication
+
+def test_add_to_watchlist_duplicate_raises(app, sample_user, sample_film):
+    """
+    Adding the same film twice should raise AlreadyInWatchlistError,
+    not silently create a duplicate entry.
+    """
+    with app.app_context():
+        add_to_watchlist(user_id=sample_user, film_id=sample_film)
+
+        with pytest.raises(AlreadyInWatchlistError):
+            add_to_watchlist(user_id=sample_user, film_id=sample_film)
+
+        count = WatchlistEntry.query.filter_by(
+            user_id=sample_user, film_id=sample_film
+        ).count()
+        assert count == 1
+
+
+# Deduplication is scoped per user (chosen edge case)
+
+def test_add_to_watchlist_dedup_is_per_user(app, sample_user, sample_film):
+    """
+    Deduplication is scoped to (user_id, film_id), so two different users
+    adding the same film should both succeed. This guards against a too
+    broad dedup check that would block a film once any user had saved it.
+    """
+    with app.app_context():
+        other_user = User(username="otheruser", email="other@example.com")
+        db.session.add(other_user)
+        db.session.commit()
+
+        add_to_watchlist(user_id=sample_user, film_id=sample_film)
+        add_to_watchlist(user_id=other_user.id, film_id=sample_film)
+
+        count = WatchlistEntry.query.filter_by(film_id=sample_film).count()
+        assert count == 2
